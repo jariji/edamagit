@@ -136,7 +136,9 @@ export async function runCommitLikeCommand(repository: MagitRepository, args: st
     //
     // https://github.com/kahole/edamagit/issues/316
     const currentInstancePath =
-      vscode.workspace.workspaceFile?.fsPath ??
+      (vscode.workspace.workspaceFile?.scheme === 'file'
+        ? vscode.workspace.workspaceFile.fsPath
+        : undefined) ??
       vscode.workspace.workspaceFolders?.at(0)?.uri.fsPath ??
       '';
 
