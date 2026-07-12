@@ -1,6 +1,7 @@
 import { window, QuickPickItem, QuickPick } from 'vscode';
 import { magitConfig } from '../extension';
 import { MagitRepository } from '../models/magitRepository';
+import { DocumentView } from '../views/general/documentView';
 
 export interface Menu {
   title: string;
@@ -13,6 +14,7 @@ export interface MenuItem extends QuickPickItem {
 
 export interface MenuState {
   repository: MagitRepository;
+  view?: DocumentView;
   switches?: Switch[];
   options?: Option[];
   data?: any;

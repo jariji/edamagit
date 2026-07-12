@@ -117,6 +117,10 @@
         "title": "Magit Diffing"
       },
       {
+        "command": "magit.diff-dwim",
+        "title": "Magit Diff (dwim)"
+      },
+      {
         "command": "magit.tagging",
         "title": "Magit Tagging"
       },
@@ -264,6 +268,10 @@
         {
           "command": "magit.diffing",
           "when": "activeEditor"
+        },
+        {
+          "command": "magit.diff-dwim",
+          "when": "editorLangId == magit"
         },
         {
           "command": "magit.tagging",

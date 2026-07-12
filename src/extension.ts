@@ -46,7 +46,7 @@ import { processView } from './commands/processCommands';
 import { resetting, resetMixed, resetHard } from './commands/resettingCommands';
 import { tagging } from './commands/taggingCommands';
 import { worktree } from './commands/worktreeCommands';
-import { diffing, diffFile } from './commands/diffingCommands';
+import { diffing, diffFile, diffDwimCommand } from './commands/diffingCommands';
 import { ignoring } from './commands/ignoringCommands';
 import { running } from './commands/runningCommands';
 import { cherryPicking } from './commands/cherryPickingCommands';
@@ -152,7 +152,8 @@ export function activate(context: ExtensionContext) {
     commands.registerTextEditorCommand('magit.remoting', CommandPrimer.primeRepo(remoting)),
     commands.registerTextEditorCommand('magit.logging', CommandPrimer.primeRepo(logging, false)),
     commands.registerTextEditorCommand('magit.show-refs', CommandPrimer.primeRepo(showRefs, false)),
-    commands.registerTextEditorCommand('magit.diffing', CommandPrimer.primeRepo(diffing, false)),
+    commands.registerTextEditorCommand('magit.diffing', CommandPrimer.primeRepoAndView(diffing, false)),
+    commands.registerTextEditorCommand('magit.diff-dwim', CommandPrimer.primeRepoAndView(diffDwimCommand, false)),
     commands.registerTextEditorCommand('magit.tagging', CommandPrimer.primeRepo(tagging)),
     commands.registerTextEditorCommand('magit.cherry-picking', CommandPrimer.primeRepo(cherryPicking)),
     commands.registerTextEditorCommand('magit.reverting', CommandPrimer.primeRepo(reverting)),

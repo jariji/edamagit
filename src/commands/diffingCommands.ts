@@ -1,5 +1,15 @@
-import { Uri, window } from 'vscode';
+import { Range, Uri, window } from 'vscode';
 import { MagitRepository } from '../models/magitRepository';
+import { DocumentView } from '../views/general/documentView';
+import { View } from '../views/general/view';
+import { CommitItemView } from '../views/commits/commitSectionView';
+import { ChangeView } from '../views/changes/changeView';
+import { ChangeSectionView } from '../views/changes/changesSectionView';
+import { HunkView } from '../views/changes/hunkView';
+import { StashItemView } from '../views/stashes/stashSectionView';
+import { BranchListingView } from '../views/branches/branchListingView';
+import { RemoteBranchListingView } from '../views/remotes/remoteBranchListingView';
+import { dwimDiffRange, SelectedRev } from '../utils/diffDwim';
 import { gitRun } from '../utils/gitRawRunner';
 import { DiffView } from '../views/diffView';
 import { MenuUtil, MenuState } from '../menu/menu';
@@ -20,6 +30,7 @@ import { constants } from 'buffer';
 const diffingMenu = {
   title: 'Diffing',
   commands: [
+    { label: 'd', description: 'Dwim', action: diffDwim },
     { label: 'r', description: 'Diff range', action: diffRange },
     { label: 'p', description: 'Diff paths', action: diffPaths },
     { label: 'u', description: 'Diff unstaged', action: diffUnstaged },
@@ -30,7 +41,7 @@ const diffingMenu = {
   ]
 };
 
-export async function diffing(repository: MagitRepository) {
+export async function diffing(repository: MagitRepository, view: DocumentView) {
 
   // const switches = [
   // { key: '-f', name: '--function-context', description: 'Show surrounding functions' },
@@ -40,7 +51,116 @@ export async function diffing(repository: MagitRepository) {
   // { key: '-s', name: '--stat', description: 'Show stats', activated: true },
   // ];
 
-  return MenuUtil.showMenu(diffingMenu, { repository });
+  return MenuUtil.showMenu(diffingMenu, { repository, view });
+}
+
+// Collect the commit/branch views touched by `selection`, each paired with its
+// immediate parent section. Ordered top-to-bottom in the buffer.
+function revsInSelection(view: View, selection: Range, out: SelectedRev[] = []): SelectedRev[] {
+  for (const subView of view.subViews) {
+    if (subView.range.intersection(selection)) {
+      if (subView instanceof CommitItemView) {
+        out.push({ rev: subView.commit.hash, kind: 'commit', parent: view });
+      } else if (subView instanceof BranchListingView || subView instanceof RemoteBranchListingView) {
+        if (subView.ref.name) {
+          out.push({ rev: subView.ref.name, kind: 'branch', parent: view });
+        }
+      }
+    }
+    revsInSelection(subView, selection, out);
+  }
+  return out;
+}
+
+// Entry point for the standalone `magit.diff-dwim` command, as opposed to the
+// diffing-popup menu action below which receives a MenuState.
+export async function diffDwimCommand(repository: MagitRepository, view: DocumentView) {
+  return diffDwim({ repository, view });
+}
+
+async function diffDwim({ repository, view }: MenuState) {
+  const selection = window.activeTextEditor?.selection;
+
+  if (view && selection) {
+    const selected = revsInSelection(view, selection);
+
+    const atPoint = view.click(selection.active);
+    const hashAtPoint = atPoint instanceof CommitItemView ? atPoint.commit.hash : undefined;
+
+    const range = dwimDiffRange(selected, hashAtPoint);
+    if (range) {
+      return diff(repository, range, [range]);
+    }
+
+    if (await diffThingAtPoint(repository, atPoint)) {
+      return;
+    }
+  }
+
+  return diffRange({ repository, view });
+}
+
+// Dispatch the non-commit portion of dwim on the view at point. Returns true
+// when it handled the diff, false when there was nothing to act on.
+async function diffThingAtPoint(repository: MagitRepository, target: View | undefined): Promise<boolean> {
+
+  // A file change, a hunk, or a change-section heading -> that section's diff.
+  let section: Section | undefined;
+  if (target instanceof ChangeView || target instanceof HunkView || target instanceof ChangeSectionView) {
+    section = target.section;
+  }
+  if (section === Section.Staged) {
+    await showDiffSection(repository, Section.Staged);
+    return true;
+  }
+  if (section === Section.Unstaged) {
+    await showDiffSection(repository, Section.Unstaged);
+    return true;
+  }
+
+  // A stash entry -> show that stash.
+  if (target instanceof StashItemView) {
+    await showStashDetail(repository, target.stash);
+    return true;
+  }
+
+  // A branch listing -> mirror magit-diff.el's `branch` case.
+  if (target instanceof BranchListingView || target instanceof RemoteBranchListingView) {
+    const atPoint = target.ref.name;
+    if (!atPoint) {
+      return false;
+    }
+    const current = repository.HEAD?.name;
+    if (atPoint !== current) {
+      const range = `${current ?? 'HEAD'}...${atPoint}`;
+      await diff(repository, range, [range]);
+      return true;
+    }
+    // atPoint === current, and atPoint is defined, so current is too.
+    const upstream = repository.HEAD?.upstream;
+    if (upstream) {
+      const range = `${upstream.remote}/${upstream.name}...${atPoint}`;
+      await diff(repository, range, [range]);
+      return true;
+    }
+    if (anythingModified(repository)) {
+      await diff(repository, atPoint, [atPoint]);
+      return true;
+    }
+    const range = `${atPoint}^..${atPoint}`;
+    await diff(repository, range, [range]);
+    return true;
+  }
+
+  return false;
+}
+
+// Mirrors magit-anything-modified-p: staged or unstaged tracked changes.
+// Untracked files do not count.
+function anythingModified(repository: MagitRepository): boolean {
+  return repository.workingTreeChanges.length > 0 ||
+    repository.indexChanges.length > 0 ||
+    repository.mergeChanges.length > 0;
 }
 
 async function diffRange({ repository }: MenuState) {
